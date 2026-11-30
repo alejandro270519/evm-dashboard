@@ -1,4 +1,8 @@
-# Cambios
+﻿# Cambios
+
+## 1.0.1
+
+- Documento AI_PROCESS con el proceso de trabajo con IA
 
 ## 1.0.0
 
@@ -8,3 +12,4 @@
 - Dashboard con formulario de actividades, tabla de indicadores, estado visual de CPI y SPI y grafica de PV, EV y AC
 - Pruebas unitarias y de integracion del backend
 - Configuracion de ESLint en el frontend
+
