@@ -1,58 +1,56 @@
 <template>
-  <div :class="['tarjeta', clase]">
-    <div class="titulo">{{ titulo }}</div>
-    <div class="valor">{{ valor.toFixed(2) }}</div>
-    <div class="unidad">{{ unidad }}</div>
+  <div class="tarjeta">
+    <div class="siglas">
+      {{ siglas }}
+    </div>
+    <div class="nombre">
+      {{ nombre }}
+    </div>
+    <div :class="['valor', claseTono]">
+      {{ formatearMonto(valor) }}
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-withDefaults(defineProps<{
-  titulo: string
-  valor: number
-  unidad?: string
-  clase?: string
-}>(), {
-  unidad: '',
-  clase: ''
+import { computed } from 'vue'
+import { formatearMonto } from '../Utils/formato'
+
+const props = defineProps<{
+  siglas: string
+  nombre: string
+  valor: number | null
+  conTono?: boolean
+}>()
+
+const claseTono = computed(() => {
+  if (!props.conTono || props.valor === null || props.valor === 0) return ''
+  return props.valor > 0 ? 'texto-bien' : 'texto-mal'
 })
 </script>
 
 <style scoped>
 .tarjeta {
-  background: white;
-  padding: 15px;
-  border-radius: 8px;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-  text-align: center;
-  border-top: 4px solid #2196F3;
+  padding: 12px 14px;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+  background: var(--color-superficie);
 }
 
-.tarjeta.positivo {
-  border-top-color: #4caf50;
-}
-
-.tarjeta.negativo {
-  border-top-color: #f44336;
-}
-
-.titulo {
-  color: #666;
+.siglas {
   font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  margin-bottom: 8px;
+  font-weight: 700;
+  color: var(--color-principal);
+}
+
+.nombre {
+  font-size: 12px;
+  color: var(--color-texto-suave);
 }
 
 .valor {
-  color: #333;
-  font-size: 24px;
-  font-weight: 700;
-  margin-bottom: 4px;
-}
-
-.unidad {
-  color: #999;
-  font-size: 12px;
+  margin-top: 6px;
+  font-size: 20px;
+  font-weight: 600;
 }
 </style>

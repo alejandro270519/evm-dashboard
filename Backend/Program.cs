@@ -1,44 +1,42 @@
-using Microsoft.EntityFrameworkCore;
 using EVMBackend.Datos;
 using EVMBackend.Servicios;
+using Microsoft.EntityFrameworkCore;
 
-var builder = WebApplicationBuilder.CreateBuilder(args);
+const string PoliticaCorsFrontend = "PermitirFrontend";
+const string RutaDocumentacion = "swagger-ui";
 
-builder.Services.AddControllers();
+var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddDbContext<ContextoBaseDatos>(opciones =>
     opciones.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 builder.Services.AddScoped<CalculadoraEVM>();
-builder.Services.AddScoped<ServicioProyectoEVM>();
+builder.Services.AddScoped<ConstructorRespuestas>();
+builder.Services.AddScoped<ServicioProyectos>();
+builder.Services.AddScoped<ServicioActividades>();
 
+builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(c =>
+builder.Services.AddSwaggerGen(opciones =>
 {
-    c.SwaggerDoc("v1", new() { Title = "Dashboard EVM - API", Version = "v1.0.0" });
+    var archivoDocumentacion = Path.Combine(AppContext.BaseDirectory, $"{typeof(Program).Assembly.GetName().Name}.xml");
+    opciones.IncludeXmlComments(archivoDocumentacion);
 });
 
 builder.Services.AddCors(opciones =>
-{
-    opciones.AddPolicy("PermitirVue", politica =>
-    {
-        politica.WithOrigins("http://localhost:5173")
-              .AllowAnyMethod()
-              .AllowAnyHeader();
-    });
-});
+    opciones.AddPolicy(PoliticaCorsFrontend, politica => politica
+        .SetIsOriginAllowed(origen => new Uri(origen).IsLoopback)
+        .AllowAnyMethod()
+        .AllowAnyHeader()));
 
-var aplicacion = builder.Build();
+var app = builder.Build();
 
-if (aplicacion.Environment.IsDevelopment())
-{
-    aplicacion.UseSwagger();
-    aplicacion.UseSwaggerUI();
-}
+app.UseSwagger();
+app.UseSwaggerUI(opciones => opciones.RoutePrefix = RutaDocumentacion);
 
-aplicacion.UseHttpsRedirection();
-aplicacion.UseCors("PermitirVue");
-aplicacion.UseAuthorization();
-aplicacion.MapControllers();
+app.UseCors(PoliticaCorsFrontend);
+app.MapControllers();
 
-aplicacion.Run();
+app.Run();
+
+public partial class Program;
