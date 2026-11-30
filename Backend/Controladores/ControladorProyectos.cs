@@ -1,148 +1,82 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using EVMBackend.Datos;
-using EVMBackend.Modelos;
 using EVMBackend.DTOs;
 using EVMBackend.Servicios;
 
 namespace EVMBackend.Controladores
 {
+    /// <summary>Gestion de proyectos y sus indicadores de Valor Ganado consolidados.</summary>
     [ApiController]
     [Route("api/proyectos")]
+    [Produces("application/json")]
     public class ControladorProyectos : ControllerBase
     {
-        private readonly ContextoBaseDatos _contexto;
-        private readonly CalculadoraEVM _calculadora;
-        private readonly ServicioProyectoEVM _servicioProyecto;
+        private readonly ServicioProyectos _servicio;
 
-        public ControladorProyectos(ContextoBaseDatos contexto, CalculadoraEVM calculadora, ServicioProyectoEVM servicioProyecto)
+        public ControladorProyectos(ServicioProyectos servicio)
         {
-            _contexto = contexto;
-            _calculadora = calculadora;
-            _servicioProyecto = servicioProyecto;
+            _servicio = servicio;
         }
 
+        /// <summary>Lista todos los proyectos con sus actividades e indicadores EVM.</summary>
+        /// <response code="200">Lista de proyectos, vacia si no existen.</response>
         [HttpGet]
-        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(List<RespuestaProyectoDTO>), StatusCodes.Status200OK)]
         public async Task<ActionResult<List<RespuestaProyectoDTO>>> ObtenerTodos()
         {
-            var proyectos = await _contexto.Proyectos
-                .Include(p => p.Actividades)
-                .ToListAsync();
-
-            var resultado = proyectos.Select(p => MapearProyectoDTO(p)).ToList();
-            return Ok(resultado);
+            return Ok(await _servicio.ObtenerTodosAsync());
         }
 
-        [HttpGet("{id}")]
-        [ProducesResponseType(StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        /// <summary>Obtiene un proyecto por su identificador.</summary>
+        /// <param name="id">Identificador del proyecto.</param>
+        /// <response code="200">Proyecto con actividades e indicadores EVM.</response>
+        /// <response code="404">El proyecto no existe.</response>
+        [HttpGet("{id:int}")]
+        [ProducesResponseType(typeof(RespuestaProyectoDTO), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
         public async Task<ActionResult<RespuestaProyectoDTO>> ObtenerPorId(int id)
         {
-            var proyecto = await _contexto.Proyectos
-                .Include(p => p.Actividades)
-                .FirstOrDefaultAsync(p => p.Id == id);
-
-            if (proyecto == null)
-                return NotFound(new { mensaje = "Proyecto no encontrado" });
-
-            return Ok(MapearProyectoDTO(proyecto));
+            var proyecto = await _servicio.ObtenerPorIdAsync(id);
+            return proyecto is null ? NotFound() : Ok(proyecto);
         }
 
+        /// <summary>Crea un proyecto.</summary>
+        /// <response code="201">Proyecto creado.</response>
+        /// <response code="400">Datos invalidos: nombre vacio o presupuesto no positivo.</response>
         [HttpPost]
-        [ProducesResponseType(StatusCodes.Status201Created)]
-        [ProducesResponseType(StatusCodes.Status400BadRequest)]
-        public async Task<ActionResult<RespuestaProyectoDTO>> Crear([FromBody] CrearProyectoDTO dto)
+        [ProducesResponseType(typeof(RespuestaProyectoDTO), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<RespuestaProyectoDTO>> Crear(SolicitudProyectoDTO solicitud)
         {
-            if (string.IsNullOrWhiteSpace(dto.Nombre))
-                return BadRequest(new { mensaje = "El nombre del proyecto es requerido" });
-
-            if (dto.PresupuestoTotal <= 0)
-                return BadRequest(new { mensaje = "El presupuesto debe ser mayor a 0" });
-
-            var proyecto = new Proyecto
-            {
-                Nombre = dto.Nombre,
-                PresupuestoTotal = dto.PresupuestoTotal
-            };
-
-            _contexto.Proyectos.Add(proyecto);
-            await _contexto.SaveChangesAsync();
-
-            return CreatedAtAction(nameof(ObtenerPorId), new { id = proyecto.Id }, MapearProyectoDTO(proyecto));
+            var proyecto = await _servicio.CrearAsync(solicitud);
+            return CreatedAtAction(nameof(ObtenerPorId), new { id = proyecto.Id }, proyecto);
         }
 
-        [HttpPut("{id}")]
-        [ProducesResponseType(StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<ActionResult<RespuestaProyectoDTO>> Actualizar(int id, [FromBody] ActualizarProyectoDTO dto)
+        /// <summary>Reemplaza los datos de un proyecto.</summary>
+        /// <param name="id">Identificador del proyecto.</param>
+        /// <param name="solicitud">Datos del proyecto.</param>
+        /// <response code="200">Proyecto actualizado.</response>
+        /// <response code="400">Datos invalidos.</response>
+        /// <response code="404">El proyecto no existe.</response>
+        [HttpPut("{id:int}")]
+        [ProducesResponseType(typeof(RespuestaProyectoDTO), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+        public async Task<ActionResult<RespuestaProyectoDTO>> Actualizar(int id, SolicitudProyectoDTO solicitud)
         {
-            var proyecto = await _contexto.Proyectos.FindAsync(id);
-            if (proyecto == null)
-                return NotFound(new { mensaje = "Proyecto no encontrado" });
-
-            if (!string.IsNullOrWhiteSpace(dto.Nombre))
-                proyecto.Nombre = dto.Nombre;
-
-            if (dto.PresupuestoTotal.HasValue && dto.PresupuestoTotal > 0)
-                proyecto.PresupuestoTotal = dto.PresupuestoTotal.Value;
-
-            await _contexto.SaveChangesAsync();
-            await _contexto.Entry(proyecto).ReloadAsync();
-            await _contexto.Entry(proyecto).Collection(p => p.Actividades).LoadAsync();
-
-            return Ok(MapearProyectoDTO(proyecto));
+            var proyecto = await _servicio.ActualizarAsync(id, solicitud);
+            return proyecto is null ? NotFound() : Ok(proyecto);
         }
 
-        [HttpDelete("{id}")]
+        /// <summary>Elimina un proyecto y todas sus actividades.</summary>
+        /// <param name="id">Identificador del proyecto.</param>
+        /// <response code="204">Proyecto eliminado.</response>
+        /// <response code="404">El proyecto no existe.</response>
+        [HttpDelete("{id:int}")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
         public async Task<IActionResult> Eliminar(int id)
         {
-            var proyecto = await _contexto.Proyectos.FindAsync(id);
-            if (proyecto == null)
-                return NotFound(new { mensaje = "Proyecto no encontrado" });
-
-            _contexto.Proyectos.Remove(proyecto);
-            await _contexto.SaveChangesAsync();
-
-            return NoContent();
+            return await _servicio.EliminarAsync(id) ? NoContent() : NotFound();
         }
-
-        private RespuestaProyectoDTO MapearProyectoDTO(Proyecto proyecto)
-        {
-            var actividades = proyecto.Actividades.Select(a => new RespuestaActividadDTO
-            {
-                Id = a.Id,
-                Nombre = a.Nombre,
-                PresupuestoTotal = a.PresupuestoTotal,
-                ProgresoPlaneado = a.ProgresoPlaneado,
-                ProgresoActual = a.ProgresoActual,
-                CostoReal = a.CostoReal,
-                Metricas = _calculadora.CalcularMetricasActividad(a)
-            }).ToList();
-
-            var metricasConsolidadas = _servicioProyecto.ConsolidarMetricasActividades(proyecto.Actividades);
-
-            return new RespuestaProyectoDTO
-            {
-                Id = proyecto.Id,
-                Nombre = proyecto.Nombre,
-                Actividades = actividades,
-                MetricasConsolidadas = metricasConsolidadas
-            };
-        }
-    }
-
-    public class CrearProyectoDTO
-    {
-        public string Nombre { get; set; } = string.Empty;
-        public decimal PresupuestoTotal { get; set; }
-    }
-
-    public class ActualizarProyectoDTO
-    {
-        public string? Nombre { get; set; }
-        public decimal? PresupuestoTotal { get; set; }
     }
 }

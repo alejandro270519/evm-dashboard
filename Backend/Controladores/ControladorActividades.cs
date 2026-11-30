@@ -1,175 +1,95 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using EVMBackend.Datos;
-using EVMBackend.Modelos;
 using EVMBackend.DTOs;
 using EVMBackend.Servicios;
 
 namespace EVMBackend.Controladores
 {
+    /// <summary>Gestion de las actividades de un proyecto y sus indicadores de Valor Ganado.</summary>
     [ApiController]
-    [Route("api/proyectos/{idProyecto}/actividades")]
+    [Route("api/proyectos/{idProyecto:int}/actividades")]
+    [Produces("application/json")]
     public class ControladorActividades : ControllerBase
     {
-        private readonly ContextoBaseDatos _contexto;
-        private readonly CalculadoraEVM _calculadora;
+        private readonly ServicioActividades _servicio;
 
-        public ControladorActividades(ContextoBaseDatos contexto, CalculadoraEVM calculadora)
+        public ControladorActividades(ServicioActividades servicio)
         {
-            _contexto = contexto;
-            _calculadora = calculadora;
+            _servicio = servicio;
         }
 
+        /// <summary>Lista las actividades de un proyecto con sus indicadores EVM.</summary>
+        /// <param name="idProyecto">Identificador del proyecto.</param>
+        /// <response code="200">Lista de actividades, vacia si no tiene.</response>
+        /// <response code="404">El proyecto no existe.</response>
         [HttpGet]
-        [ProducesResponseType(StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(List<RespuestaActividadDTO>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
         public async Task<ActionResult<List<RespuestaActividadDTO>>> ObtenerPorProyecto(int idProyecto)
         {
-            var proyecto = await _contexto.Proyectos.FindAsync(idProyecto);
-            if (proyecto == null)
-                return NotFound(new { mensaje = "Proyecto no encontrado" });
-
-            var actividades = await _contexto.Actividades
-                .Where(a => a.IdProyecto == idProyecto)
-                .ToListAsync();
-
-            var resultado = actividades.Select(a => MapearActividadDTO(a)).ToList();
-            return Ok(resultado);
+            var actividades = await _servicio.ObtenerPorProyectoAsync(idProyecto);
+            return actividades is null ? NotFound() : Ok(actividades);
         }
 
-        [HttpGet("{id}")]
-        [ProducesResponseType(StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        /// <summary>Obtiene una actividad por su identificador.</summary>
+        /// <param name="idProyecto">Identificador del proyecto.</param>
+        /// <param name="id">Identificador de la actividad.</param>
+        /// <response code="200">Actividad con sus indicadores EVM.</response>
+        /// <response code="404">La actividad no existe en el proyecto.</response>
+        [HttpGet("{id:int}")]
+        [ProducesResponseType(typeof(RespuestaActividadDTO), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
         public async Task<ActionResult<RespuestaActividadDTO>> ObtenerPorId(int idProyecto, int id)
         {
-            var actividad = await _contexto.Actividades
-                .FirstOrDefaultAsync(a => a.Id == id && a.IdProyecto == idProyecto);
-
-            if (actividad == null)
-                return NotFound(new { mensaje = "Actividad no encontrada" });
-
-            return Ok(MapearActividadDTO(actividad));
+            var actividad = await _servicio.ObtenerPorIdAsync(idProyecto, id);
+            return actividad is null ? NotFound() : Ok(actividad);
         }
 
+        /// <summary>Crea una actividad dentro de un proyecto.</summary>
+        /// <param name="idProyecto">Identificador del proyecto.</param>
+        /// <param name="solicitud">Datos de la actividad.</param>
+        /// <response code="201">Actividad creada con sus indicadores EVM.</response>
+        /// <response code="400">Datos invalidos: porcentajes fuera de 0 a 100, presupuesto no positivo o costo negativo.</response>
+        /// <response code="404">El proyecto no existe.</response>
         [HttpPost]
-        [ProducesResponseType(StatusCodes.Status201Created)]
-        [ProducesResponseType(StatusCodes.Status400BadRequest)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<ActionResult<RespuestaActividadDTO>> Crear(int idProyecto, [FromBody] CrearActividadDTO dto)
+        [ProducesResponseType(typeof(RespuestaActividadDTO), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+        public async Task<ActionResult<RespuestaActividadDTO>> Crear(int idProyecto, SolicitudActividadDTO solicitud)
         {
-            var proyecto = await _contexto.Proyectos.FindAsync(idProyecto);
-            if (proyecto == null)
-                return NotFound(new { mensaje = "Proyecto no encontrado" });
+            var actividad = await _servicio.CrearAsync(idProyecto, solicitud);
+            if (actividad is null) return NotFound();
 
-            if (string.IsNullOrWhiteSpace(dto.Nombre))
-                return BadRequest(new { mensaje = "El nombre de la actividad es requerido" });
-
-            if (dto.PresupuestoTotal <= 0)
-                return BadRequest(new { mensaje = "El presupuesto debe ser mayor a 0" });
-
-            if (dto.ProgresoPlaneado < 0 || dto.ProgresoPlaneado > 100)
-                return BadRequest(new { mensaje = "El progreso planeado debe estar entre 0 y 100" });
-
-            if (dto.ProgresoActual < 0 || dto.ProgresoActual > 100)
-                return BadRequest(new { mensaje = "El progreso actual debe estar entre 0 y 100" });
-
-            if (dto.CostoReal < 0)
-                return BadRequest(new { mensaje = "El costo real no puede ser negativo" });
-
-            var actividad = new Actividad
-            {
-                IdProyecto = idProyecto,
-                Nombre = dto.Nombre,
-                PresupuestoTotal = dto.PresupuestoTotal,
-                ProgresoPlaneado = dto.ProgresoPlaneado,
-                ProgresoActual = dto.ProgresoActual,
-                CostoReal = dto.CostoReal
-            };
-
-            _contexto.Actividades.Add(actividad);
-            await _contexto.SaveChangesAsync();
-
-            return CreatedAtAction(nameof(ObtenerPorId), new { idProyecto, id = actividad.Id }, MapearActividadDTO(actividad));
+            return CreatedAtAction(nameof(ObtenerPorId), new { idProyecto, id = actividad.Id }, actividad);
         }
 
-        [HttpPut("{id}")]
-        [ProducesResponseType(StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<ActionResult<RespuestaActividadDTO>> Actualizar(int idProyecto, int id, [FromBody] ActualizarActividadDTO dto)
+        /// <summary>Reemplaza los datos de una actividad.</summary>
+        /// <param name="idProyecto">Identificador del proyecto.</param>
+        /// <param name="id">Identificador de la actividad.</param>
+        /// <param name="solicitud">Datos de la actividad.</param>
+        /// <response code="200">Actividad actualizada con sus indicadores EVM.</response>
+        /// <response code="400">Datos invalidos.</response>
+        /// <response code="404">La actividad no existe en el proyecto.</response>
+        [HttpPut("{id:int}")]
+        [ProducesResponseType(typeof(RespuestaActividadDTO), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+        public async Task<ActionResult<RespuestaActividadDTO>> Actualizar(int idProyecto, int id, SolicitudActividadDTO solicitud)
         {
-            var actividad = await _contexto.Actividades
-                .FirstOrDefaultAsync(a => a.Id == id && a.IdProyecto == idProyecto);
-
-            if (actividad == null)
-                return NotFound(new { mensaje = "Actividad no encontrada" });
-
-            if (!string.IsNullOrWhiteSpace(dto.Nombre))
-                actividad.Nombre = dto.Nombre;
-
-            if (dto.PresupuestoTotal.HasValue && dto.PresupuestoTotal > 0)
-                actividad.PresupuestoTotal = dto.PresupuestoTotal.Value;
-
-            if (dto.ProgresoPlaneado.HasValue)
-                actividad.ProgresoPlaneado = dto.ProgresoPlaneado.Value;
-
-            if (dto.ProgresoActual.HasValue)
-                actividad.ProgresoActual = dto.ProgresoActual.Value;
-
-            if (dto.CostoReal.HasValue)
-                actividad.CostoReal = dto.CostoReal.Value;
-
-            await _contexto.SaveChangesAsync();
-
-            return Ok(MapearActividadDTO(actividad));
+            var actividad = await _servicio.ActualizarAsync(idProyecto, id, solicitud);
+            return actividad is null ? NotFound() : Ok(actividad);
         }
 
-        [HttpDelete("{id}")]
+        /// <summary>Elimina una actividad.</summary>
+        /// <param name="idProyecto">Identificador del proyecto.</param>
+        /// <param name="id">Identificador de la actividad.</param>
+        /// <response code="204">Actividad eliminada.</response>
+        /// <response code="404">La actividad no existe en el proyecto.</response>
+        [HttpDelete("{id:int}")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
         public async Task<IActionResult> Eliminar(int idProyecto, int id)
         {
-            var actividad = await _contexto.Actividades
-                .FirstOrDefaultAsync(a => a.Id == id && a.IdProyecto == idProyecto);
-
-            if (actividad == null)
-                return NotFound(new { mensaje = "Actividad no encontrada" });
-
-            _contexto.Actividades.Remove(actividad);
-            await _contexto.SaveChangesAsync();
-
-            return NoContent();
+            return await _servicio.EliminarAsync(idProyecto, id) ? NoContent() : NotFound();
         }
-
-        private RespuestaActividadDTO MapearActividadDTO(Actividad actividad)
-        {
-            return new RespuestaActividadDTO
-            {
-                Id = actividad.Id,
-                Nombre = actividad.Nombre,
-                PresupuestoTotal = actividad.PresupuestoTotal,
-                ProgresoPlaneado = actividad.ProgresoPlaneado,
-                ProgresoActual = actividad.ProgresoActual,
-                CostoReal = actividad.CostoReal,
-                Metricas = _calculadora.CalcularMetricasActividad(actividad)
-            };
-        }
-    }
-
-    public class CrearActividadDTO
-    {
-        public string Nombre { get; set; } = string.Empty;
-        public decimal PresupuestoTotal { get; set; }
-        public decimal ProgresoPlaneado { get; set; }
-        public decimal ProgresoActual { get; set; }
-        public decimal CostoReal { get; set; }
-    }
-
-    public class ActualizarActividadDTO
-    {
-        public string? Nombre { get; set; }
-        public decimal? PresupuestoTotal { get; set; }
-        public decimal? ProgresoPlaneado { get; set; }
-        public decimal? ProgresoActual { get; set; }
-        public decimal? CostoReal { get; set; }
     }
 }
