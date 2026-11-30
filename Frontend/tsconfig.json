@@ -15,8 +15,7 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
-    "jsx": "preserve",
-    "types": ["vitest/globals"]
+    "jsx": "preserve"
   },
   "include": ["src"],
   "references": [{ "path": "./tsconfig.node.json" }]
