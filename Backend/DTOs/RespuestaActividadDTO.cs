@@ -1,5 +1,6 @@
 namespace EVMBackend.DTOs
 {
+    /// <summary>Actividad con sus indicadores EVM calculados.</summary>
     public class RespuestaActividadDTO
     {
         public int Id { get; set; }
