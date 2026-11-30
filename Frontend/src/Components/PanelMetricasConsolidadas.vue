@@ -1,65 +1,89 @@
 <template>
-  <div class="panel-metricas">
-    <h3>Métricas Consolidadas del Proyecto</h3>
-    <div class="grid-metricas">
-      <TarjetaMetrica
-        titulo="Valor Planeado"
-        :valor="metricas.valorPlaneado"
-        unidad="$"
-      />
-      <TarjetaMetrica
-        titulo="Valor Ganado"
-        :valor="metricas.valorGanado"
-        unidad="$"
-      />
-      <TarjetaMetrica
-        titulo="Costo Real"
-        :valor="metricas.varianzaCosto + metricas.valorGanado"
-        unidad="$"
-      />
-      <TarjetaMetrica
-        titulo="Varianza Costo"
-        :valor="metricas.varianzaCosto"
-        :clase="metricas.varianzaCosto >= 0 ? 'positivo' : 'negativo'"
-        unidad="$"
-      />
+  <section class="seccion">
+    <h2>Indicadores consolidados del proyecto</h2>
+
+    <div class="indices">
       <TarjetaIndicador
-        titulo="Índice de Costo"
+        siglas="CPI"
+        nombre="Indice de desempeno de costo"
         :valor="metricas.indiceCosto"
         :interpretacion="metricas.interpretacionCosto"
-        :estado="metricas.indiceCosto > 1 ? 'bien' : metricas.indiceCosto < 1 ? 'mal' : 'neutral'"
       />
       <TarjetaIndicador
-        titulo="Índice de Cronograma"
+        siglas="SPI"
+        nombre="Indice de desempeno de cronograma"
         :valor="metricas.indiceCronograma"
         :interpretacion="metricas.interpretacionCronograma"
-        :estado="metricas.indiceCronograma > 1 ? 'bien' : metricas.indiceCronograma < 1 ? 'mal' : 'neutral'"
       />
     </div>
-  </div>
+
+    <div class="valores">
+      <TarjetaMetrica
+        siglas="BAC"
+        nombre="Presupuesto total"
+        :valor="metricas.presupuestoTotal"
+      />
+      <TarjetaMetrica
+        siglas="PV"
+        nombre="Valor planificado"
+        :valor="metricas.valorPlaneado"
+      />
+      <TarjetaMetrica
+        siglas="EV"
+        nombre="Valor ganado"
+        :valor="metricas.valorGanado"
+      />
+      <TarjetaMetrica
+        siglas="AC"
+        nombre="Costo real"
+        :valor="metricas.costoReal"
+      />
+      <TarjetaMetrica
+        siglas="CV"
+        nombre="Varianza de costo"
+        :valor="metricas.varianzaCosto"
+        con-tono
+      />
+      <TarjetaMetrica
+        siglas="SV"
+        nombre="Varianza de cronograma"
+        :valor="metricas.varianzaCronograma"
+        con-tono
+      />
+      <TarjetaMetrica
+        siglas="EAC"
+        nombre="Estimado al completar"
+        :valor="metricas.costoEstimadoFinal"
+      />
+      <TarjetaMetrica
+        siglas="VAC"
+        nombre="Varianza al completar"
+        :valor="metricas.varianzaFinal"
+        con-tono
+      />
+    </div>
+  </section>
 </template>
 
 <script setup lang="ts">
-import TarjetaMetrica from './TarjetaMetrica.vue'
 import TarjetaIndicador from './TarjetaIndicador.vue'
+import TarjetaMetrica from './TarjetaMetrica.vue'
+import type { MetricasEVM } from '../Types/tipos'
 
-defineProps<{
-  metricas: any
-}>()
+defineProps<{ metricas: MetricasEVM }>()
 </script>
 
 <style scoped>
-.panel-metricas {
-  margin-top: 20px;
-}
-
-h3 {
-  margin-bottom: 20px;
-}
-
-.grid-metricas {
+.indices {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 15px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.valores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
 }
 </style>
