@@ -1,3 +1,4 @@
+using EVMBackend.Constantes;
 using EVMBackend.DTOs;
 using EVMBackend.Modelos;
 
@@ -7,89 +8,103 @@ namespace EVMBackend.Servicios
     {
         public MetricasEVMDTO CalcularMetricasActividad(Actividad actividad)
         {
-            var valorPlaneado = CalcularVP(actividad.ProgresoPlaneado, actividad.PresupuestoTotal);
-            var valorGanado = CalcularVG(actividad.ProgresoActual, actividad.PresupuestoTotal);
-            var costoReal = actividad.CostoReal;
+            var valorPlaneado = CalcularValorDesdePorcentaje(actividad.ProgresoPlaneado, actividad.PresupuestoTotal);
+            var valorGanado = CalcularValorDesdePorcentaje(actividad.ProgresoActual, actividad.PresupuestoTotal);
 
-            var varianzaCosto = CalcularVC(valorGanado, costoReal);
-            var varianzaCronograma = CalcularVS(valorGanado, valorPlaneado);
-            var indiceCosto = CalcularIC(valorGanado, costoReal);
-            var indiceCronograma = CalcularICr(valorGanado, valorPlaneado);
-            var costoEstimadoFinal = CalcularCEF(actividad.PresupuestoTotal, indiceCosto);
-            var varianzaFinal = CalcularVF(actividad.PresupuestoTotal, costoEstimadoFinal);
+            return CalcularMetricas(actividad.PresupuestoTotal, valorPlaneado, valorGanado, actividad.CostoReal);
+        }
+
+        public MetricasEVMDTO CalcularMetricasConsolidadas(IReadOnlyCollection<Actividad> actividades)
+        {
+            if (actividades.Count == 0)
+            {
+                return new MetricasEVMDTO
+                {
+                    InterpretacionCosto = TextosInterpretacion.SinActividades,
+                    InterpretacionCronograma = TextosInterpretacion.SinActividades
+                };
+            }
+
+            var presupuestoTotal = actividades.Sum(a => a.PresupuestoTotal);
+            var valorPlaneado = actividades.Sum(a => CalcularValorDesdePorcentaje(a.ProgresoPlaneado, a.PresupuestoTotal));
+            var valorGanado = actividades.Sum(a => CalcularValorDesdePorcentaje(a.ProgresoActual, a.PresupuestoTotal));
+            var costoReal = actividades.Sum(a => a.CostoReal);
+
+            return CalcularMetricas(presupuestoTotal, valorPlaneado, valorGanado, costoReal);
+        }
+
+        public MetricasEVMDTO CalcularMetricas(decimal presupuestoTotal, decimal valorPlaneado, decimal valorGanado, decimal costoReal)
+        {
+            var indiceCosto = Dividir(valorGanado, costoReal);
+            var indiceCronograma = Dividir(valorGanado, valorPlaneado);
+            var costoEstimadoFinal = CalcularCostoEstimadoFinal(presupuestoTotal, indiceCosto);
 
             return new MetricasEVMDTO
             {
-                ValorPlaneado = valorPlaneado,
-                ValorGanado = valorGanado,
-                VarianzaCosto = varianzaCosto,
-                VarianzaCronograma = varianzaCronograma,
-                IndiceCosto = indiceCosto,
-                IndiceCronograma = indiceCronograma,
-                CostoEstimadoFinal = costoEstimadoFinal,
-                VarianzaFinal = varianzaFinal,
-                InterpretacionCosto = InterpretarIC(indiceCosto),
-                InterpretacionCronograma = InterpretarICr(indiceCronograma)
+                PresupuestoTotal = presupuestoTotal,
+                ValorPlaneado = Redondear(valorPlaneado, ConstantesEVM.DecimalesMonto),
+                ValorGanado = Redondear(valorGanado, ConstantesEVM.DecimalesMonto),
+                CostoReal = Redondear(costoReal, ConstantesEVM.DecimalesMonto),
+                VarianzaCosto = Redondear(valorGanado - costoReal, ConstantesEVM.DecimalesMonto),
+                VarianzaCronograma = Redondear(valorGanado - valorPlaneado, ConstantesEVM.DecimalesMonto),
+                IndiceCosto = Redondear(indiceCosto, ConstantesEVM.DecimalesIndice),
+                IndiceCronograma = Redondear(indiceCronograma, ConstantesEVM.DecimalesIndice),
+                CostoEstimadoFinal = Redondear(costoEstimadoFinal, ConstantesEVM.DecimalesMonto),
+                VarianzaFinal = Redondear(presupuestoTotal - costoEstimadoFinal, ConstantesEVM.DecimalesMonto),
+                InterpretacionCosto = InterpretarCosto(indiceCosto),
+                InterpretacionCronograma = InterpretarCronograma(indiceCronograma)
             };
         }
 
-        public decimal CalcularVP(decimal progresoPlaneado, decimal presupuestoTotal)
+        public decimal CalcularValorDesdePorcentaje(decimal porcentaje, decimal presupuestoTotal)
         {
-            return (progresoPlaneado / 100) * presupuestoTotal;
+            return porcentaje / ConstantesEVM.EscalaPorcentaje * presupuestoTotal;
         }
 
-        public decimal CalcularVG(decimal progresoActual, decimal presupuestoTotal)
+        public decimal? CalcularCostoEstimadoFinal(decimal presupuestoTotal, decimal? indiceCosto)
         {
-            return (progresoActual / 100) * presupuestoTotal;
+            return indiceCosto > 0 ? presupuestoTotal / indiceCosto : null;
         }
 
-        public decimal CalcularVC(decimal valorGanado, decimal costoReal)
+        public string InterpretarCosto(decimal? indiceCosto)
         {
-            return valorGanado - costoReal;
+            return Interpretar(
+                indiceCosto,
+                TextosInterpretacion.BajoPresupuesto,
+                TextosInterpretacion.SobrePresupuesto,
+                TextosInterpretacion.EnPresupuesto);
         }
 
-        public decimal CalcularVS(decimal valorGanado, decimal valorPlaneado)
+        public string InterpretarCronograma(decimal? indiceCronograma)
         {
-            return valorGanado - valorPlaneado;
+            return Interpretar(
+                indiceCronograma,
+                TextosInterpretacion.Adelantado,
+                TextosInterpretacion.Atrasado,
+                TextosInterpretacion.EnCronograma);
         }
 
-        public decimal CalcularIC(decimal valorGanado, decimal costoReal)
+        private static string Interpretar(decimal? indice, string textoMayor, string textoMenor, string textoIgual)
         {
-            if (costoReal == 0) return 0;
-            return valorGanado / costoReal;
+            if (indice is null) return TextosInterpretacion.SinDatos;
+            if (indice > ConstantesEVM.IndiceReferencia) return textoMayor;
+            if (indice < ConstantesEVM.IndiceReferencia) return textoMenor;
+            return textoIgual;
         }
 
-        public decimal CalcularICr(decimal valorGanado, decimal valorPlaneado)
+        private static decimal? Dividir(decimal numerador, decimal denominador)
         {
-            if (valorPlaneado == 0) return 0;
-            return valorGanado / valorPlaneado;
+            return denominador == 0 ? null : numerador / denominador;
         }
 
-        public decimal CalcularCEF(decimal presupuestoTotal, decimal indiceCosto)
+        private static decimal? Redondear(decimal? valor, int decimales)
         {
-            if (indiceCosto == 0) return 0;
-            return presupuestoTotal / indiceCosto;
+            return valor.HasValue ? Math.Round(valor.Value, decimales) : null;
         }
 
-        public decimal CalcularVF(decimal presupuestoTotal, decimal costoEstimadoFinal)
+        private static decimal Redondear(decimal valor, int decimales)
         {
-            return presupuestoTotal - costoEstimadoFinal;
-        }
-
-        public string InterpretarIC(decimal indiceCosto)
-        {
-            if (indiceCosto == 0) return "Sin datos";
-            if (indiceCosto > 1) return "Bajo presupuesto";
-            if (indiceCosto < 1) return "Sobre presupuesto";
-            return "Dentro del presupuesto";
-        }
-
-        public string InterpretarICr(decimal indiceCronograma)
-        {
-            if (indiceCronograma == 0) return "Sin datos";
-            if (indiceCronograma > 1) return "Adelantado";
-            if (indiceCronograma < 1) return "Atrasado";
-            return "A tiempo";
+            return Math.Round(valor, decimales);
         }
     }
 }
