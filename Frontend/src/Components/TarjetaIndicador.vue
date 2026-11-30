@@ -1,93 +1,94 @@
 <template>
-  <div :class="['tarjeta-indicador', estado]">
-    <div class="titulo">{{ titulo }}</div>
-    <div class="valor">{{ valor.toFixed(2) }}</div>
-    <div class="interpretacion">{{ interpretacion }}</div>
-    <div class="estado-visual">
-      <span v-if="estado === 'bien'" class="icono">✓</span>
-      <span v-else-if="estado === 'mal'" class="icono">✗</span>
-      <span v-else class="icono">≈</span>
+  <div :class="['tarjeta', estado]">
+    <div class="siglas">
+      {{ siglas }}
+    </div>
+    <div class="nombre">
+      {{ nombre }}
+    </div>
+    <div class="valor">
+      {{ formatearIndice(valor) }}
+    </div>
+    <div class="estado">
+      {{ textoEstado }} - {{ interpretacion }}
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-withDefaults(defineProps<{
-  titulo: string
-  valor: number
+import { computed } from 'vue'
+import { estadoDeIndice, formatearIndice } from '../Utils/formato'
+import type { EstadoIndice } from '../Types/tipos'
+
+const props = defineProps<{
+  siglas: string
+  nombre: string
+  valor: number | null
   interpretacion: string
-  estado: 'bien' | 'mal' | 'neutral'
-}>(), {
-  estado: 'neutral'
-})
+}>()
+
+const TEXTOS_ESTADO: Record<EstadoIndice, string> = {
+  bien: 'Va bien',
+  mal: 'Alerta',
+  'sin-datos': 'Sin datos'
+}
+
+const estado = computed(() => estadoDeIndice(props.valor))
+const textoEstado = computed(() => TEXTOS_ESTADO[estado.value])
 </script>
 
 <style scoped>
-.tarjeta-indicador {
-  background: white;
-  padding: 15px;
-  border-radius: 8px;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-  text-align: center;
-  border-left: 4px solid #9e9e9e;
-  position: relative;
+.tarjeta {
+  padding: 12px 14px;
+  border: 1px solid var(--color-borde);
+  border-left-width: 6px;
+  border-radius: var(--radio);
+  background: var(--color-superficie);
 }
 
-.tarjeta-indicador.bien {
-  border-left-color: #4caf50;
+.tarjeta.bien {
+  border-left-color: var(--color-bien);
 }
 
-.tarjeta-indicador.mal {
-  border-left-color: #f44336;
+.tarjeta.mal {
+  border-left-color: var(--color-mal);
 }
 
-.titulo {
-  color: #666;
+.tarjeta.sin-datos {
+  border-left-color: var(--color-neutro);
+}
+
+.siglas {
   font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  margin-bottom: 8px;
+  font-weight: 700;
+  color: var(--color-principal);
+}
+
+.nombre {
+  font-size: 12px;
+  color: var(--color-texto-suave);
 }
 
 .valor {
-  color: #333;
-  font-size: 24px;
+  margin: 6px 0 2px;
+  font-size: 26px;
   font-weight: 700;
-  margin-bottom: 8px;
 }
 
-.interpretacion {
-  color: #666;
-  font-size: 12px;
-  margin-bottom: 10px;
-  font-weight: 500;
+.estado {
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.estado-visual {
-  display: flex;
-  justify-content: center;
+.bien .estado {
+  color: var(--color-bien);
 }
 
-.icono {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  color: white;
+.mal .estado {
+  color: var(--color-mal);
 }
 
-.tarjeta-indicador.bien .icono {
-  background: #4caf50;
-}
-
-.tarjeta-indicador.mal .icono {
-  background: #f44336;
-}
-
-.tarjeta-indicador.neutral .icono {
-  background: #9e9e9e;
+.sin-datos .estado {
+  color: var(--color-neutro);
 }
 </style>

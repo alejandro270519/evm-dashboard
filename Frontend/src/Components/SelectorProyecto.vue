@@ -1,113 +1,164 @@
 <template>
-  <div class="selector-proyecto">
-    <label>Selecciona un Proyecto:</label>
-    <select v-model="idSeleccionado" @change="seleccionar">
-      <option value="">-- Elige un proyecto --</option>
-      <option v-for="proyecto in proyectos" :key="proyecto.id" :value="proyecto.id">
-        {{ proyecto.nombre }}
-      </option>
-    </select>
-    <button @click="mostrarFormularioCrear = !mostrarFormularioCrear">
-      + Nuevo Proyecto
-    </button>
+  <section class="seccion">
+    <div class="barra">
+      <label class="campo seleccion">
+        Proyecto
+        <select
+          :value="proyectoSeleccionado?.id ?? ''"
+          @change="seleccionar"
+        >
+          <option
+            v-if="proyectos.length === 0"
+            value=""
+          >No hay proyectos</option>
+          <option
+            v-for="proyecto in proyectos"
+            :key="proyecto.id"
+            :value="proyecto.id"
+          >
+            {{ proyecto.nombre }}
+          </option>
+        </select>
+      </label>
 
-    <div v-if="mostrarFormularioCrear" class="formulario-crear">
-      <h3>Crear Nuevo Proyecto</h3>
-      <input v-model="nuevoProyecto.nombre" placeholder="Nombre del proyecto" />
-      <input v-model.number="nuevoProyecto.presupuestoTotal" placeholder="Presupuesto Total" type="number" />
-      <button @click="crear">Crear</button>
-      <button @click="mostrarFormularioCrear = false">Cancelar</button>
+      <div class="botones">
+        <button
+          class="boton"
+          @click="abrirFormulario('crear')"
+        >
+          Nuevo proyecto
+        </button>
+        <button
+          class="boton boton-secundario"
+          :disabled="!proyectoSeleccionado"
+          @click="abrirFormulario('editar')"
+        >
+          Editar
+        </button>
+        <button
+          class="boton boton-peligro"
+          :disabled="!proyectoSeleccionado"
+          @click="eliminar"
+        >
+          Eliminar
+        </button>
+      </div>
     </div>
-  </div>
+
+    <form
+      v-if="modoFormulario"
+      class="formulario"
+      @submit.prevent="guardar"
+    >
+      <label class="campo">
+        Nombre del proyecto
+        <input
+          v-model="datos.nombre"
+          type="text"
+          maxlength="255"
+          required
+        >
+      </label>
+      <label class="campo">
+        Presupuesto total
+        <input
+          v-model.number="datos.presupuestoTotal"
+          type="number"
+          min="0.01"
+          step="0.01"
+          required
+        >
+      </label>
+      <button
+        type="submit"
+        class="boton"
+      >
+        Guardar
+      </button>
+      <button
+        type="button"
+        class="boton boton-secundario"
+        @click="modoFormulario = null"
+      >
+        Cancelar
+      </button>
+    </form>
+  </section>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { reactive, ref } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useAlmacenProyecto } from '../Stores/almacenProyecto'
+import type { SolicitudProyecto } from '../Types/tipos'
+
+type ModoFormulario = 'crear' | 'editar'
 
 const almacen = useAlmacenProyecto()
-const proyectos = computed(() => almacen.proyectos)
+const { proyectos, proyectoSeleccionado } = storeToRefs(almacen)
 
-const idSeleccionado = ref('')
-const mostrarFormularioCrear = ref(false)
-const nuevoProyecto = ref({ nombre: '', presupuestoTotal: 0 })
+const modoFormulario = ref<ModoFormulario | null>(null)
+const datos = reactive<SolicitudProyecto>({ nombre: '', presupuestoTotal: 0 })
 
-const seleccionar = () => {
-  if (idSeleccionado.value) {
-    almacen.seleccionarProyecto(Number(idSeleccionado.value))
-  }
+function seleccionar(evento: Event): void {
+  almacen.seleccionarProyecto(Number((evento.target as HTMLSelectElement).value))
 }
 
-const crear = async () => {
-  if (nuevoProyecto.value.nombre && nuevoProyecto.value.presupuestoTotal > 0) {
-    await almacen.crearProyecto(nuevoProyecto.value)
-    nuevoProyecto.value = { nombre: '', presupuestoTotal: 0 }
-    mostrarFormularioCrear.value = false
+function abrirFormulario(modo: ModoFormulario): void {
+  const base = modo === 'editar' ? proyectoSeleccionado.value : null
+  datos.nombre = base?.nombre ?? ''
+  datos.presupuestoTotal = base?.presupuestoTotal ?? 0
+  modoFormulario.value = modo
+}
+
+async function guardar(): Promise<void> {
+  const proyecto = proyectoSeleccionado.value
+  const guardado = modoFormulario.value === 'editar' && proyecto
+    ? await almacen.actualizarProyecto(proyecto.id, { ...datos })
+    : await almacen.crearProyecto({ ...datos })
+
+  if (guardado) modoFormulario.value = null
+}
+
+async function eliminar(): Promise<void> {
+  const proyecto = proyectoSeleccionado.value
+  if (!proyecto) return
+  if (window.confirm(`Se eliminara el proyecto "${proyecto.nombre}" y todas sus actividades. Continuar?`)) {
+    await almacen.eliminarProyecto(proyecto.id)
   }
 }
 </script>
 
 <style scoped>
-.selector-proyecto {
-  padding: 15px;
-  background: #f9f9f9;
-  border-radius: 8px;
-  margin-bottom: 20px;
+.barra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-end;
+  justify-content: space-between;
 }
 
-label {
-  display: block;
-  margin-bottom: 10px;
-  font-weight: 600;
+.seleccion {
+  min-width: 280px;
 }
 
-select, input {
-  padding: 8px;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  margin-right: 10px;
-  font-size: 14px;
+.botones {
+  display: flex;
+  gap: 8px;
 }
 
-select {
-  min-width: 300px;
+.formulario {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-borde);
 }
 
-button {
-  padding: 8px 15px;
-  background: #2196F3;
-  color: white;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  font-weight: 600;
-}
-
-button:hover {
-  background: #1976D2;
-}
-
-.formulario-crear {
-  margin-top: 15px;
-  padding: 15px;
-  background: white;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-}
-
-.formulario-crear h3 {
-  margin-top: 0;
-}
-
-.formulario-crear input {
-  display: block;
-  width: 100%;
-  margin-bottom: 10px;
-  padding: 10px;
-}
-
-.formulario-crear button {
-  margin-right: 10px;
-  margin-top: 10px;
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 </style>

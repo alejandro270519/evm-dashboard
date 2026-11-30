@@ -1,88 +1,99 @@
 <template>
-  <div id="contenedor-panel">
-    <h1>Panel del Proyecto EVM</h1>
+  <div>
+    <p
+      v-if="error"
+      class="mensaje-error"
+      role="alert"
+    >
+      {{ error }}
+    </p>
 
-    <div v-if="cargando" class="cargando">Cargando...</div>
+    <SelectorProyecto />
 
-    <div v-else-if="error" class="error">{{ error }}</div>
+    <p
+      v-if="cargando"
+      class="mensaje"
+    >
+      Cargando proyectos...
+    </p>
 
-    <div v-else class="panel-completo">
-      <SelectorProyecto />
+    <template v-else-if="proyectoSeleccionado">
+      <PanelMetricasConsolidadas :metricas="proyectoSeleccionado.metricasConsolidadas" />
 
-      <div v-if="proyectoSeleccionado" class="proyecto-activo">
-        <h2>{{ proyectoSeleccionado.nombre }}</h2>
+      <FormularioActividad
+        v-if="formularioVisible"
+        :key="actividadEnEdicion?.id ?? 'nueva'"
+        :actividad="actividadEnEdicion"
+        @guardar="guardarActividad"
+        @cancelar="cerrarFormulario"
+      />
 
-        <PanelMetricasConsolidadas :metricas="proyectoSeleccionado.metricasConsolidadas" />
+      <TablaActividades
+        :actividades="proyectoSeleccionado.actividades"
+        @crear="abrirFormulario(null)"
+        @editar="abrirFormulario"
+        @eliminar="eliminarActividad"
+      />
 
-        <TablActividades :actividades="proyectoSeleccionado.actividades" />
+      <GraficoEVM :actividades="proyectoSeleccionado.actividades" />
+    </template>
 
-        <GraficoEVM :actividades="proyectoSeleccionado.actividades" />
-      </div>
-
-      <div v-else class="sin-proyecto">
-        <p>Selecciona un proyecto para comenzar</p>
-      </div>
-    </div>
+    <p
+      v-else
+      class="mensaje"
+    >
+      Crea un proyecto para comenzar.
+    </p>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, computed } from 'vue'
+import { onMounted, ref } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useAlmacenProyecto } from '../Stores/almacenProyecto'
 import SelectorProyecto from '../Components/SelectorProyecto.vue'
 import PanelMetricasConsolidadas from '../Components/PanelMetricasConsolidadas.vue'
-import TablActividades from '../Components/TablaActividades.vue'
+import FormularioActividad from '../Components/FormularioActividad.vue'
+import TablaActividades from '../Components/TablaActividades.vue'
 import GraficoEVM from '../Components/GraficoEVM.vue'
+import type { Actividad, SolicitudActividad } from '../Types/tipos'
 
 const almacen = useAlmacenProyecto()
+const { cargando, error, proyectoSeleccionado } = storeToRefs(almacen)
 
-const cargando = computed(() => almacen.cargando)
-const error = computed(() => almacen.error)
-const proyectoSeleccionado = computed(() => almacen.proyectoSeleccionado)
+const formularioVisible = ref(false)
+const actividadEnEdicion = ref<Actividad | null>(null)
 
-onMounted(() => {
-  almacen.cargarProyectos()
-})
+function abrirFormulario(actividad: Actividad | null): void {
+  actividadEnEdicion.value = actividad
+  formularioVisible.value = true
+}
+
+function cerrarFormulario(): void {
+  formularioVisible.value = false
+  actividadEnEdicion.value = null
+}
+
+async function guardarActividad(solicitud: SolicitudActividad): Promise<void> {
+  const proyecto = proyectoSeleccionado.value
+  if (!proyecto) return
+
+  const guardada = await almacen.guardarActividad(proyecto.id, solicitud, actividadEnEdicion.value?.id)
+  if (guardada) cerrarFormulario()
+}
+
+async function eliminarActividad(actividad: Actividad): Promise<void> {
+  const proyecto = proyectoSeleccionado.value
+  if (proyecto && window.confirm(`Eliminar la actividad "${actividad.nombre}"?`)) {
+    await almacen.eliminarActividad(proyecto.id, actividad.id)
+  }
+}
+
+onMounted(almacen.cargarProyectos)
 </script>
 
 <style scoped>
-#contenedor-panel {
-  max-width: 1200px;
-  margin: 0 auto;
-}
-
-h1 {
-  color: #333;
-  margin-bottom: 20px;
-}
-
-.cargando, .error {
-  padding: 20px;
-  text-align: center;
-  border-radius: 8px;
-}
-
-.cargando {
-  background: #e3f2fd;
-  color: #1976d2;
-}
-
-.error {
-  background: #ffebee;
-  color: #c62828;
-}
-
-.panel-completo {
-  display: flex;
-  flex-direction: column;
-  gap: 30px;
-}
-
-.sin-proyecto {
-  padding: 40px;
-  text-align: center;
-  background: #f5f5f5;
-  border-radius: 8px;
-  color: #666;
+.mensaje {
+  color: var(--color-texto-suave);
 }
 </style>
